@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="CamPulse — on-device heart rate, blink, stress & fatigue from your webcam. Research prototype, not a medical device."
+    />
+    <title>CamPulse</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css?v=guided-posture-14" />
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <p class="brand-name">CamPulse</p>
+          <p class="brand-tag">本地摄像头 · 姿态引导版</p>
+        </div>
+      </div>
+      <p class="disclaimer-chip">研究原型 · 非医疗器械</p>
+    </header>
+
+    <main class="stage">
+      <section class="hero" aria-label="测量画面">
+        <div class="viewport">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <canvas id="postureOverlay"></canvas>
+          <div id="rangeLabels"></div>
+          <div id="depthMarkers" aria-label="头部与上胸测距区域"></div>
+          <div class="viewport-vignette" aria-hidden="true"></div>
+          <div id="warmup" class="warmup">
+            <p class="warmup-title">准备测量</p>
+            <p class="warmup-copy">
+              正对光线，脸部居中，尽量少动。约需 2–3 秒建立信号。
+            </p>
+          </div>
+        </div>
+
+        <div class="hero-copy">
+          <h1 id="hrDisplay" class="hr-value">--</h1>
+          <p id="hrUnit" class="hr-unit">心率 BPM</p>
+          <p id="statusLine" class="status-line">正在加载模型…</p>
+          <div class="session-row">
+            <label for="durationSelect">测量时长</label>
+            <select id="durationSelect">
+              <option value="30">30 秒</option>
+              <option value="45">45 秒</option>
+              <option value="60" selected>60 秒</option>
+            </select>
+          </div>
+          <label><input type="checkbox" id="adaptiveRegions"> 实验心率 · 三区一致性</label>
+          <p id="qualityGuide" class="rest-line">开启摄像头后检查机位、光线和帧率。</p>
+          <div class="progress" aria-hidden="true">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+          <div class="cta-row">
+            <button id="startBtn" class="btn primary" type="button" disabled>
+              开启摄像头
+            </button>
+            <button id="stopBtn" class="btn ghost" type="button" disabled>
+              关闭摄像头
+            </button>
+            <button
+              id="saveRestBtn"
+              class="btn ghost"
+              type="button"
+              disabled
+              title="只在你觉得清醒、安静坐着时存。以后的压力和疲劳都和这一次比，不和这次测量自己的平均比。"
+            >
+              存为清醒对照
+            </button>
+          </div>
+          <p class="rest-line">坐姿持续检测，直到手动关闭摄像头。请将镜头后移或调低，让头部、双肩和腰部入镜；绿色线段显示头部、颈部参考线、双肩、上臂与前臂，橙色标记检测到偏离的头肩部位。双肩中点为颈部参考点；虚线为身体中心参考线。手肘和手腕需入镜才显示，上肢线段仅作姿态展示。</p>
+          <p id="restLine" class="rest-line">还没有清醒对照。</p>
+        </div>
+      </section>
+
+      <!-- Module temporarily hidden: 头肩位置 · 免卷尺校准
+      <section class="chart-block" aria-label="引导框姿态校准">
+        <h2>头肩位置 · 免卷尺校准</h2>
+        <p>开启摄像头，自然坐好，正对镜头、双肩入镜。保持稳定约 3 秒自动建立参考姿态。</p>
+        <button id="rangeCalibrate" class="btn ghost" type="button">重新建立参考姿态</button>
+        <button id="actionCalibrate" class="btn ghost" type="button" disabled>个人动作校准</button>
+        <p id="actionHint">自然姿态参考建立后可校准整体靠近与单独伸头。</p>
+        <p id="rangeStatus" role="status">等待开启摄像头</p>
+        <p>引导框校准仅用于相对姿态比较。转头、转身、耸肩可能干扰；移动镜头后需重新校准。参考姿态不等于医学标准姿势。</p>
+      </section>
+      -->
+      <!-- Module temporarily hidden: 正面头前移 · 深度实验
+      <section class="chart-block" aria-label="正面头前移深度实验">
+        <h2>正面头前移 · 深度实验</h2>
+        <p>同帧脸部与上胸相对深度对比；当前为相对深度模型，不能输出 cm；实际厘米测距需另行标定或深度硬件。</p>
+        <button id="depthStart" class="btn ghost" type="button">开启深度实验</button>
+        <button id="depthCalibrate" class="btn ghost" type="button" disabled>校准深度参考</button>
+        <p id="depthValue" class="metric-value" role="status">未开启</p>
+        <p id="depthHint">首次需下载额外模型；后台线程推理，预览持续运行。仅本地推理。</p>
+        <p>检测区域和读数直接叠加在主摄像头画面。当前为相对深度，不输出绝对距离厘米。</p>
+      </section>
+      -->
+      <section class="chart-block face-state-compact" aria-label="当前面部状态">
+        <h2>当前面部状态</h2>
+        <p class="face-state-row">表情 · <strong id="expressionCue">等待测量</strong>　眼部 · <strong id="activityCue">等待测量</strong></p>
+        <p id="cueHint" class="face-state-hint">观察面部动作与视线变化。</p>
+      </section>
+      <section class="metrics" aria-label="生理指标">
+        <article class="metric">
+          <h2>坐姿检测</h2>
+          <p id="postureValue" class="metric-value" role="status">加载中</p>
+          <p id="postureHint" class="metric-hint">露出双肩；自然坐直校准，偏离持续 10 秒提醒</p>
+          <button id="postureCalibrate" class="btn ghost" type="button" disabled>重新校准坐姿</button>
+        </article>
+        <article class="metric">
+          <h2>信号质量</h2>
+          <p id="sqiValue" class="metric-value mono">--</p>
+          <p class="metric-hint">SQI · 越高越稳</p>
+        </article>
+        <article class="metric">
+          <h2>眨眼</h2>
+          <p id="blinkValue" class="metric-value mono">--</p>
+          <p class="metric-hint">次 / 分钟</p>
+        </article>
+        <article class="metric">
+          <h2>呼吸估计</h2>
+          <p id="rrValue" class="metric-value mono">--</p>
+          <p class="metric-hint">次 / 分钟 · 脉搏间隔 · 约 20 秒后</p>
+        </article>
+        <article class="metric">
+          <h2>RMSSD</h2>
+          <p id="rmssdValue" class="metric-value">--</p>
+          <p id="rmssdHint" class="metric-hint">相对高低 · 30 秒干净脉搏 · 非手环毫秒</p>
+        </article>
+        <article class="metric">
+          <h2>压力指数</h2>
+          <p id="stressValue" class="metric-value">--</p>
+          <p id="stressHint" class="metric-hint">相对已存的清醒静息 · 非诊断</p>
+        </article>
+        <article class="metric">
+          <h2>疲劳提示</h2>
+          <p id="fatigueValue" class="metric-value">--</p>
+          <p id="fatigueHint" class="metric-hint">眨眼次数另计 · 疲劳对照清醒基线</p>
+        </article>
+        <article class="metric">
+          <h2>情绪氛围</h2>
+          <p id="affectValue" class="metric-value">--</p>
+          <p id="affectHint" class="metric-hint">本次出现最多的一类</p>
+        </article>
+        <article class="metric">
+          <h2>帧率</h2>
+          <p id="fpsValue" class="metric-value mono">--</p>
+          <p class="metric-hint">本地推理</p>
+        </article>
+      </section>
+
+      <section class="chart-block" aria-label="心率趋势">
+        <div class="chart-head">
+          <h2>心率趋势</h2>
+          <p>本次测量 · 已平滑并剔除晃动 / 低质量片段 · 仅存于本机内存</p>
+        </div>
+        <canvas id="hrChart" width="960" height="160"></canvas>
+      </section>
+
+      <details class="chart-block">
+        <summary>本机测量历史（最近 30 次）</summary>
+        <ol id="sessionHistory"></ol>
+      </details>
+      <section class="about">
+        <h2>功能说明</h2>
+        <ul>
+          <li>rPPG 心率与信号质量（浏览器端 POS 算法，本地推理）</li>
+          <li>眨眼次数；闭眼比例不含眨眼那几帧。疲劳对照你存下的清醒眨眼</li>
+          <li>呼吸估计，以及 30 秒以上干净脉搏上的 RMSSD 相对高低（不与手环毫秒对齐）</li>
+          <li>压力对照你存下的清醒静息，不用这次测量自己的平均</li>
+          <li>表情取这次出现最多的一类</li>
+          <li>坐姿：自动校准 3 秒，检测相对肩线、头部偏移和头肩距离变化；持续偏离 10 秒提醒。移动摄像头后请重新校准。不测量脊柱角度。</li>
+        </ul>
+        <p class="privacy">
+          视频与推理全程在浏览器完成，不会上传画面。生物特征推理仅在本机设备执行。
+        </p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>CamPulse · research prototype · not for clinical use</p>
+    </footer>
+
+    <script type="module" src="./src/main.js?v=guided-posture-14"></script>
+  </body>
+</html>

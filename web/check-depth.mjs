@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {regionMedian,depthRegions,contrast} from './src/depth-metrics.js';
+assert.equal(regionMedian(new Float32Array(100).fill(3),10,10,[.1,.1,.8,.8]),3);
+assert.equal(regionMedian([],10,10,[-1,0,1,1]),null);
+assert.equal(contrast(2,2),0);
+assert.ok(contrast(3,2)>contrast(2,2));
+assert.equal(contrast(0,0),null);
+assert.equal(depthRegions(null),null);
+const p=[];p[0]={x:.5,y:.3,visibility:1};p[11]={x:.3,y:.5,visibility:1};p[12]={x:.7,y:.5,visibility:1};
+assert.ok(depthRegions(p));p[0].x=.9;assert.equal(depthRegions(p),null);
+console.log('depth metric checks passed');

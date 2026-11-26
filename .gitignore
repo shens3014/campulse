@@ -1,0 +1,33 @@
+# Python
+.venv/
+.vendor/
+.pytest_pkgs/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local media and run outputs
+outputs/
+data/
+models/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.csv
+!docs/**
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Model / cache leftovers
+*.onnx
+*.tflite
+.cache/

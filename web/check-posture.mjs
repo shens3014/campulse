@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { PostureTracker } from './src/posture.js';
+function points(dx=0, dy=0, tilt=0) {
+  const p=[];
+  p[0]={x:0.5+dx,y:0.3+dy,visibility:1};
+  p[11]={x:0.3,y:0.6+tilt,visibility:1};
+  p[12]={x:0.7,y:0.6,visibility:1};
+  return p;
+}
+const tracker=new PostureTracker();
+const step=(p,t)=>tracker.update(p,t,1280,720);
+assert.equal(step(null,0).label,'无法判断');
+for(let i=1;i<=17;i++) step(points(),i*0.2);
+assert.ok(tracker.baseline);
+assert.equal(step(points(),3.6).label,'接近基准');
+let state;
+for(let i=0;i<=55;i++) state=step(points(0.1),4+i*0.2);
+assert.equal(state.alert,true);
+assert.equal(step(null,15.2).alert,false);
+assert.equal(step(points(0.1),15.4).alert,false);
+assert.equal(step(points(),15.6).label,'接近基准');
+const hidden=points(); hidden[11].visibility=0.2;
+assert.equal(step(hidden,15.8).label,'无法判断');
+tracker.calibrate();
+assert.equal(tracker.baseline,null);
+assert.equal(step(points(),16).label,'校准中');
+console.log('posture checks passed');
+const guided=new PostureTracker();
+for(let i=0;i<20;i++) guided.update(points(),i*0.2,1280,720);
+const advice=guided.update(points(0.1),4.2,1280,720);
+assert.ok(advice.issues.includes('head'));
+assert.ok(advice.detail.includes('双肩中间'));

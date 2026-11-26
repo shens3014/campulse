@@ -1,0 +1,13 @@
+open-rppg>=0.1.1
+# mediapipe 1.2+ supports numpy 2.x and depends on opencv-contrib-python, while
+# open-rppg depends on opencv-python. Both install the same `cv2` package, so
+# after `pip install -r` run the dedupe step in README (keep contrib only).
+mediapipe>=1.2.0
+opencv-contrib-python>=4.8
+numpy>=1.26
+# Explicit: used by fusion / apps (also pulled transitively by open-rppg / matplotlib)
+scipy>=1.11
+pillow>=10.0
+# open-rppg still imports pkg_resources; setuptools 81+ removed it
+setuptools>=70,<81
+pytest>=8.0
