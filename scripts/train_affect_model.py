@@ -28,7 +28,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def _load_labeled_windows(session: Path) -> tuple[list[dict], list[float], list[float]]:
-    import csv
+    from fusion.io import windows_for_labels
 
     labels_path = session / "labels.jsonl"
     windows_path = session / "windows.csv"
@@ -46,19 +46,11 @@ def _load_labeled_windows(session: Path) -> tuple[list[dict], list[float], list[
             sams.append((float(obj["t"]), int(val["valence"]), int(val["arousal"])))
     if not sams:
         return [], [], []
-    rows = []
-    with windows_path.open() as f:
-        reader = csv.DictReader(f)
-        for r in reader:
-            rows.append(r)
     feats, ys_v, ys_a = [], [], []
-    for t, v, a in sams:
-        # window ending at or just before label, looking back ~60s center
-        candidates = [r for r in rows if float(r["t"]) <= t and float(r["t"]) >= t - 60.0]
-        if not candidates:
+    windows = windows_for_labels(windows_path, (t for t, _, _ in sams))
+    for (_, v, a), r in zip(sams, windows):
+        if r is None:
             continue
-        # take last window before label
-        r = candidates[-1]
         feat = {}
         for k, val in r.items():
             if k.endswith("_cov") or k in (

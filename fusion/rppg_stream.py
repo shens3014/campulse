@@ -37,7 +37,6 @@ class RppgStream:
         self._queue: queue.Queue | None = None
         self._rppg_t0_abs: float | None = None
         self._last_pulled_rel: float = -1.0
-        self._lock = threading.Lock()
         self.frames_pushed = 0
 
     def attach_queue(self, q: queue.Queue) -> None:
@@ -57,12 +56,14 @@ class RppgStream:
         model.face_resampling_threads = max(1, int(self.config.face_resampling_threads))
         self._model = model
         self._ctx = model.__enter__()
+        self._rppg_t0_abs = None
+        self._last_pulled_rel = -1.0
         self._stop.clear()
         if self._queue is not None:
             self._thread = threading.Thread(target=self._consumer, daemon=True)
             self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, *, drain_bvp: bool = False) -> BvpChunk | None:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
@@ -72,8 +73,11 @@ class RppgStream:
                 self._model.__exit__(None, None, None)
             except Exception:
                 pass
-        self._model = None
-        self._ctx = None
+        try:
+            return self.pull_bvp() if drain_bvp else None
+        finally:
+            self._model = None
+            self._ctx = None
 
     def __enter__(self) -> "RppgStream":
         self.start()
@@ -104,54 +108,36 @@ class RppgStream:
 
     def pull_bvp(self, since_t_abs: float | None = None) -> BvpChunk | None:
         """Pull new BVP samples newer than the last pull (session-relative t)."""
-        if self._model is None or self._rppg_t0_abs is None:
+        model = self._model
+        if model is None or self._rppg_t0_abs is None:
             return None
-        window = -abs(self.config.display_window_s)
-        try:
-            raw_bvp, ts = self._model.bvp(start=window, raw=True)
-            filt_bvp, _ = self._model.bvp(start=window, raw=False)
-        except Exception:
-            return None
-        if len(ts) == 0:
-            return None
-
-        # Convert rPPG-relative ts → session-relative t
-        # ts is relative to rPPG first frame; rPPG first abs ≈ _rppg_t0_abs
         session_t0 = self.session_t0 if self.session_t0 is not None else self._rppg_t0_abs
-        t_sess = np.asarray(ts, dtype=float) + (self._rppg_t0_abs - session_t0)
-
-        if since_t_abs is not None:
-            cutoff = since_t_abs - session_t0
-        else:
-            cutoff = self._last_pulled_rel
-
-        mask = t_sess > cutoff + 1e-6
-        if not np.any(mask):
-            return None
-
-        t_new = t_sess[mask]
-        raw_arr = np.asarray(raw_bvp, dtype=float)
-        filt_arr = np.asarray(filt_bvp, dtype=float)
-        # Lengths can differ slightly if one call fails filtering; align to min
-        n = min(len(t_new), len(raw_arr[mask]) if len(raw_arr) == len(t_sess) else 0)
-        if len(raw_arr) != len(t_sess) or len(filt_arr) != len(t_sess):
-            # Re-fetch alignment: use index mask on common length
-            n_common = min(len(t_sess), len(raw_arr), len(filt_arr))
-            t_sess = t_sess[:n_common]
-            raw_arr = raw_arr[:n_common]
-            filt_arr = filt_arr[:n_common]
+        offset = self._rppg_t0_abs - session_t0
+        cutoff = since_t_abs - session_t0 if since_t_abs is not None else self._last_pulled_rel
+        try:
+            now = model.now
+            if now + offset <= cutoff + 1e-6:
+                return None
+            start = -abs(self.config.display_window_s)
+            if start < 0 and since_t_abs is None and now + offset + start > cutoff:
+                # Catch up buffered samples if the caller has fallen behind the display window.
+                start = max(0.0, cutoff - offset)
+            raw_bvp, ts = model.bvp(start=start, raw=True)
+            # Collect timestamps and samples once. Inference may append between reads.
+            n = min(len(raw_bvp), len(ts))
+            t_sess = np.asarray(ts[:n], dtype=float) + offset
             mask = t_sess > cutoff + 1e-6
             if not np.any(mask):
                 return None
-            t_new = t_sess[mask]
-            raw_new = raw_arr[mask]
-            filt_new = filt_arr[mask]
-        else:
-            raw_new = raw_arr[mask]
-            filt_new = filt_arr[mask]
-
-        self._last_pulled_rel = float(t_new[-1])
-        return BvpChunk(t=t_new, bvp_raw=raw_new, bvp_filtered=filt_new)
+            raw_bvp = raw_bvp[:n]
+            raw = np.asarray(raw_bvp, dtype=float)
+            # Use the upstream filter on the same window to preserve its edge behavior.
+            filtered = np.asarray(model.process_bvp(raw_bvp), dtype=float)
+            chunk = BvpChunk(t=t_sess[mask], bvp_raw=raw[mask], bvp_filtered=filtered[mask])
+        except Exception:
+            return None
+        self._last_pulled_rel = float(chunk.t[-1])
+        return chunk
 
     def hr(self, window_s: float | None = None) -> dict[str, Any] | None:
         if self._model is None:

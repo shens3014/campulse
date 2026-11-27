@@ -14,6 +14,7 @@ from eye.types import (
     PupilState,
     QualityState,
 )
+from fusion.io import bvp_csv_writer, load_bvp_csv
 from fusion.timeline import Timeline
 from fusion.types import BvpChunk, TimelineEvent
 
@@ -62,6 +63,23 @@ def test_trim_keeps_recent_eye_and_bvp():
     assert tl.n_bvp <= 5
     # keep_s=2 with last t=49 → cutoff=47; oldest kept frame is t=47
     assert tl._eye[0][0].t >= 47.0 - 1e-6
+
+
+def test_session_bvp_archive_outlasts_realtime_window(tmp_path):
+    timeline = Timeline()
+    path = tmp_path / "bvp.csv"
+    times = np.arange(360 * 30) / 30.0
+    with bvp_csv_writer(path) as append:
+        assert not path.exists()
+        for chunk_times in times.reshape((-1, 30)):
+            chunk = BvpChunk(t=chunk_times, bvp_raw=chunk_times, bvp_filtered=-chunk_times)
+            timeline.add_bvp(chunk)
+            append(chunk)
+    assert timeline.bvp_slice(0, 360).t[0] > 59
+    recorded = load_bvp_csv(path)
+    np.testing.assert_allclose(recorded.t, times, atol=5e-7)
+    np.testing.assert_allclose(recorded.bvp_raw, times)
+    np.testing.assert_allclose(recorded.bvp_filtered, -times)
 
 
 def test_events_kept_whole_session():

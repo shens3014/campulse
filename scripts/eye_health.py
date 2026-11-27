@@ -152,7 +152,9 @@ def main() -> int:
             gaze_model=gaze_model,
             subject_id=args.subject,
             source=f"camera:{args.camera}",
+            retain_history=False,
         ) as tracker:
+            t0 = None
             while True:
                 item = hub.latest_for_eye()
                 if item is None:
@@ -161,13 +163,11 @@ def main() -> int:
                     time.sleep(0.002)
                     continue
                 rgb, t_abs = item
-                # Relative time from start
-                if not hasattr(main, "_t0"):
-                    main._t0 = t_abs  # type: ignore[attr-defined]
-                t = t_abs - main._t0  # type: ignore[attr-defined]
+                if t0 is None:
+                    t0 = t_abs
+                t = t_abs - t0
 
-                face_hint = True  # updated after process
-                sch = sched.update(t, face_present=face_hint)
+                sch = sched.update(t)
                 if not sched.should_process_frame(t, sch):
                     if args.preview and (cv2.waitKey(1) & 0xFF == ord("q")):
                         break
@@ -177,10 +177,9 @@ def main() -> int:
                 # Rebase to session-relative for health modules
                 state.t = t
                 face_present = state.quality.valid or (
-                    getattr(state, "_landmarks", None) is not None
-                    and getattr(state._landmarks, "face_present", False)  # type: ignore[attr-defined]
+                    tracker.last_landmarks is not None and tracker.last_landmarks.face_present
                 )
-                sch = sched.update(t, face_present=bool(face_present))
+                sch = sched.update(t, face_present=face_present)
 
                 # Screen time always
                 rest = screen.update(state, pitch_baseline=dist_mon.pitch_baseline)

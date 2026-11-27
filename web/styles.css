@@ -368,6 +368,14 @@ body {
   color: var(--ink-soft);
 }
 
+#gazeValue[data-status="away"] {
+  color: #9a3412;
+}
+
+.gaze-calibrate {
+  margin-top: 0.6rem;
+}
+
 .chart-block {
   margin-top: 1.25rem;
   padding: 1rem 1.1rem 0.85rem;

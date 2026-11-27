@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=guided-posture-14" />
+    <link rel="stylesheet" href="./styles.css?v=16" />
   </head>
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
@@ -81,7 +81,7 @@
               存为清醒对照
             </button>
           </div>
-          <p class="rest-line">坐姿持续检测，直到手动关闭摄像头。请将镜头后移或调低，让头部、双肩和腰部入镜；绿色线段显示头部、颈部参考线、双肩、上臂与前臂，橙色标记检测到偏离的头肩部位。双肩中点为颈部参考点；虚线为身体中心参考线。手肘和手腕需入镜才显示，上肢线段仅作姿态展示。</p>
+          <p class="rest-line">坐姿和视线持续检测，直到手动关闭摄像头。请将镜头后移或调低，让头部、双肩和腰部入镜；绿色线段显示头部、颈部参考线、双肩、上臂与前臂，橙色标记检测到偏离的头肩部位。双肩中点为颈部参考点；虚线为身体中心参考线。手肘和手腕需入镜才显示，上肢线段仅作姿态展示。</p>
           <p id="restLine" class="rest-line">还没有清醒对照。</p>
         </div>
       </section>
@@ -119,6 +119,12 @@
           <p id="postureValue" class="metric-value" role="status">加载中</p>
           <p id="postureHint" class="metric-hint">露出双肩；自然坐直校准，偏离持续 10 秒提醒</p>
           <button id="postureCalibrate" class="btn ghost" type="button" disabled>重新校准坐姿</button>
+        </article>
+        <article class="metric">
+          <h2>视线方向</h2>
+          <p id="gazeValue" class="metric-value" role="status">等待摄像头</p>
+          <p id="gazeHint" class="metric-hint">开启后，自然看向平时的正前方约 2 秒。</p>
+          <button id="gazeCalibrate" class="btn ghost gaze-calibrate" type="button" disabled>校准正前方</button>
         </article>
         <article class="metric">
           <h2>信号质量</h2>
@@ -194,6 +200,6 @@
       <p>CamPulse · research prototype · not for clinical use</p>
     </footer>
 
-    <script type="module" src="./src/main.js?v=guided-posture-14"></script>
+    <script type="module" src="./src/main.js?v=16"></script>
   </body>
 </html>

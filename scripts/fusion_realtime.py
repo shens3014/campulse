@@ -274,7 +274,7 @@ def main() -> int:
     from fusion.capture import CaptureHub
     from fusion.config import FusionConfig
     from fusion.gated_hr import GatedHRTracker
-    from fusion.io import write_hr_windows_csv
+    from fusion.io import bvp_csv_writer, write_hr_windows_csv
     from fusion.labels import LabelStore
     from fusion.motion import compute_motion
     from fusion.paths import new_session_dir
@@ -467,12 +467,16 @@ def main() -> int:
         stream.start(session_t0=timeline.t0)
         baseline.start_session(0.0)
 
-        with EyeTracker(
-            eye_cfg,
-            gaze_model=gaze_model,
-            subject_id=args.subject,
-            source=f"camera:{args.camera}",
-        ) as tracker:
+        bvp_path = session_dir / "bvp.csv" if session_dir is not None else None
+        with (
+            EyeTracker(
+                eye_cfg,
+                gaze_model=gaze_model,
+                subject_id=args.subject,
+                source=f"camera:{args.camera}",
+            ) as tracker,
+            bvp_csv_writer(bvp_path) as append_bvp,
+        ):
             while True:
                 item = hub.latest_for_eye()
                 if item is None:
@@ -533,6 +537,7 @@ def main() -> int:
                 chunk = stream.pull_bvp()
                 if chunk is not None:
                     timeline.add_bvp(chunk)
+                    append_bvp(chunk)
 
                 now = time.monotonic()
                 te = timeline.rel(t_abs)
@@ -825,6 +830,12 @@ def main() -> int:
                         labels.resolve_kss(te, None)
                         kss_prompt = False
 
+            hub.stop()
+            stats = stream.stats()
+            tail = stream.stop(drain_bvp=True)
+            if tail is not None:
+                timeline.add_bvp(tail)
+                append_bvp(tail)
             summary = tracker.summary()
     finally:
         stream.stop()
@@ -833,7 +844,6 @@ def main() -> int:
             writer.release()
         cv2.destroyAllWindows()
 
-    stats = stream.stats()
     print(
         f"rPPG stats: frames={stats.get('frames')} filled={stats.get('filled')} "
         f"fill_ratio={stats.get('fill_ratio', 0):.3f} latency={stats.get('latency', 0):.2f}s"
@@ -843,15 +853,6 @@ def main() -> int:
     if session_dir is not None and eye_frames:
         write_frames_csv(session_dir / "eye_frames.csv", eye_frames)
         write_summary_json(session_dir / "summary.json", summary)
-        bvp = timeline.bvp_slice(0.0, 1e12)
-        if len(bvp):
-            import csv
-
-            with (session_dir / "bvp.csv").open("w", newline="") as f:
-                w = csv.writer(f)
-                w.writerow(["t", "bvp_raw", "bvp_filtered"])
-                for t, r, filt in zip(bvp.t, bvp.bvp_raw, bvp.bvp_filtered):
-                    w.writerow([f"{t:.6f}", f"{r:.8g}", f"{filt:.8g}"])
         if use_gating and eye_frames:
             report = artifact_intervals(
                 eye_frames,

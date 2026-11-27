@@ -44,6 +44,7 @@ class EyeTracker:
         landmarker: FaceLandmarker | None = None,
         subject_id: str = "self",
         source: str = "unknown",
+        retain_history: bool = True,
     ):
         self.config = config or EyeConfig()
         self.gaze_model = gaze_model
@@ -66,7 +67,7 @@ class EyeTracker:
             self.config.one_euro_beta,
             self.config.one_euro_d_cutoff,
         )
-        self._frames: list[FrameEyeState] = []
+        self._frames: list[FrameEyeState] | None = [] if retain_history else None
         self._frame_idx = 0
         self._t0: float | None = None
         self._drift_since: float | None = None
@@ -91,7 +92,8 @@ class EyeTracker:
         self.events.reset()
         self.iris_filter.reset()
         self.screen_filter.reset()
-        self._frames.clear()
+        if self._frames is not None:
+            self._frames.clear()
         self._frame_idx = 0
         self._t0 = None
         self._drift_since = None
@@ -271,12 +273,14 @@ class EyeTracker:
             event=event,
             extras=extras,
         )
-        state._landmarks = lm  # type: ignore[attr-defined]
-        self._frames.append(state)
+        if self._frames is not None:
+            self._frames.append(state)
         self._frame_idx += 1
         return state
 
     def summary(self) -> SessionSummary:
+        if self._frames is None:
+            raise RuntimeError("Session summary requires frame history")
         model_name = None
         calibrated = False
         if self.gaze_model is not None and self.gaze_model.is_fitted:

@@ -29,7 +29,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def _load_kss_windows(session: Path) -> tuple[list[dict], list[float], list[float | None]]:
-    import csv
+    from fusion.io import windows_for_labels
 
     labels_path = session / "labels.jsonl"
     windows_path = session / "windows.csv"
@@ -55,11 +55,6 @@ def _load_kss_windows(session: Path) -> tuple[list[dict], list[float], list[floa
         kss_labels.append((float(obj["t"]), val, None if lat is None else float(lat)))
     if not kss_labels:
         return [], [], []
-
-    rows = []
-    with windows_path.open() as f:
-        for r in csv.DictReader(f):
-            rows.append(r)
 
     skip = {
         "t",
@@ -87,11 +82,10 @@ def _load_kss_windows(session: Path) -> tuple[list[dict], list[float], list[floa
     feats: list[dict] = []
     ys: list[float] = []
     rule_fis: list[float | None] = []
-    for t, kss, _lat in kss_labels:
-        candidates = [r for r in rows if float(r["t"]) <= t and float(r["t"]) >= t - 60.0]
-        if not candidates:
+    windows = windows_for_labels(windows_path, (t for t, _, _ in kss_labels))
+    for (_, kss, _), r in zip(kss_labels, windows):
+        if r is None:
             continue
-        r = candidates[-1]
         feat: dict[str, float] = {}
         coverages = []
         for k, val in r.items():

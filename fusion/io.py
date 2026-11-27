@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import csv
+from bisect import bisect_right
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +20,7 @@ from eye.types import (
     PupilState,
     QualityState,
 )
-from fusion.types import BvpSeries, EyeSeries
+from fusion.types import BvpChunk, BvpSeries, EyeSeries
 
 
 def _f(row: dict, key: str) -> float | None:
@@ -133,6 +136,44 @@ def load_bvp_csv(path: Path | str) -> BvpSeries:
         bvp_raw=np.asarray(raw, dtype=float),
         bvp_filtered=np.asarray(filt[: len(raw)], dtype=float),
     )
+
+
+def windows_for_labels(path: Path, label_times: Iterable[float]) -> Iterator[dict[str, str] | None]:
+    """Find the last CSV row in the 60-second window ending at each label."""
+    with path.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    times = [float(row["t"]) for row in rows]
+    if all(a <= b for a, b in zip(times, times[1:])):
+        for t in label_times:
+            i = bisect_right(times, t) - 1
+            yield rows[i] if i >= 0 and t - 60.0 <= times[i] <= t else None
+    else:
+        # Older or edited files can be unordered. Retain the last match in file order.
+        for t in label_times:
+            i = next((i for i in range(len(rows) - 1, -1, -1) if t - 60.0 <= times[i] <= t), -1)
+            yield rows[i] if i >= 0 else None
+
+
+@contextmanager
+def bvp_csv_writer(path: Path | None) -> Iterator[Callable[[BvpChunk], None]]:
+    """Append session-relative samples as they are pulled from the model."""
+    with ExitStack() as stack:
+        writer = None
+
+        def append(chunk: BvpChunk) -> None:
+            nonlocal writer
+            if path is None:
+                return
+            for t, raw, filtered in zip(chunk.t, chunk.bvp_raw, chunk.bvp_filtered):
+                if t < 0:
+                    continue
+                if writer is None:
+                    handle = stack.enter_context(path.open("w", newline=""))
+                    writer = csv.writer(handle)
+                    writer.writerow(["t", "bvp_raw", "bvp_filtered"])
+                writer.writerow([f"{t:.6f}", f"{raw:.8g}", f"{filtered:.8g}"])
+
+        yield append
 
 
 def write_hr_windows_csv(path: Path | str, rows: list[dict]) -> Path:

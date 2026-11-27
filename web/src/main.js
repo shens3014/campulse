@@ -7,8 +7,9 @@ import {
   PoseLandmarker,
   FilesetResolver,
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
-import { median, RppgEngine } from "./rppg.js?v=14";
+import { median, RppgEngine } from "./rppg.js?v=15";
 import { BlinkTracker } from "./blink.js?v=14";
+import { GazeTracker } from "./gaze.js?v=16";
 import { affectFromBlendshapes, dominantLabel, fatigueLabel, stressLabel } from "./physio.js?v=14";
 import { StateCues, cueDetails } from "./state-cues.js?v=14";
 import { loadHistory, saveHistory, loadAwakeRest, saveAwakeRest } from "./baseline.js?v=14";
@@ -18,6 +19,9 @@ const els = {
   expressionCue: document.getElementById("expressionCue"),
   activityCue: document.getElementById("activityCue"),
   cueHint: document.getElementById("cueHint"),
+  gazeValue: document.getElementById("gazeValue"),
+  gazeHint: document.getElementById("gazeHint"),
+  gazeCalibrate: document.getElementById("gazeCalibrate"),
   qualityGuide: document.getElementById("qualityGuide"),
   adaptiveRegions: document.getElementById("adaptiveRegions"),
   sessionHistory: document.getElementById("sessionHistory"),
@@ -61,6 +65,7 @@ const postureCalibrate = document.getElementById("postureCalibrate");
 postureCalibrate.addEventListener("click", () => { posture.calibrate(); postureValue.textContent = "校准中"; postureHint.textContent = "自然坐直，保持 3 秒"; });
 let poseLandmarker = null;
 let lastPoseMs = -Infinity;
+let lastGazeMs = -Infinity;
 let measurementDone = false;
 let posePoints = null;
 let poseState = {};
@@ -76,6 +81,7 @@ let fpsT0 = performance.now();
 
 const rppg = new RppgEngine();
 const blink = new BlinkTracker();
+const gaze = new GazeTracker();
 const cues = new StateCues();
 const range = setupRange(els.video, () => posePoints, () => running);
 const depthTest = setupDepthTest(els.video, () => posePoints, () => running);
@@ -91,6 +97,7 @@ const postureCtx = els.postureOverlay.getContext("2d");
 els.startBtn.addEventListener("click", start);
 els.stopBtn.addEventListener("click", () => { if (!measurementDone) finish({ early: true }); stopCamera(); });
 els.saveRestBtn.addEventListener("click", saveRest);
+els.gazeCalibrate.addEventListener("click", calibrateGaze);
 window.addEventListener("resize", () => syncOverlaySize());
 showRestLine();
 showHistory();
@@ -128,6 +135,7 @@ async function init() {
       runningMode: "VIDEO",
       numFaces: 1,
       outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true,
     });
     try {
       poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
@@ -181,6 +189,9 @@ async function start() {
   rppg.reset();
   blink.reset();
   cues.reset();
+  calibrateGaze();
+  lastGazeMs = -Infinity;
+  els.gazeCalibrate.disabled = false;
   els.expressionCue.textContent = els.activityCue.textContent = '采集中';
   els.cueHint.textContent = '保持正脸，观察面部动作与视线变化。';
   els.qualityGuide.textContent = '检查中，请将脸移入画面。';
@@ -223,6 +234,9 @@ function stopCamera() {
   range.reset();
   running = false;
   postureCalibrate.disabled = true;
+  els.gazeCalibrate.disabled = true;
+  gaze.reset();
+  showGaze({ status: "idle" });
   if (rafId) cancelAnimationFrame(rafId);
   if (vfcId) els.video.cancelVideoFrameCallback(vfcId);
   rafId = 0;
@@ -275,9 +289,13 @@ function loop(_now, meta) {
     depthTest.render();
     range.render();
   }
-  if (measurementDone) { els.warmup.classList.remove("visible"); return; }
+  // Keep gaze available with the camera preview after the heart-rate timer ends.
+  if (measurementDone && nowMs - lastGazeMs < 100) return;
   const result = faceLandmarker.detectForVideo(video, nowMs);
   const landmarks = result.faceLandmarks?.[0];
+  lastGazeMs = nowMs;
+  showGaze(gaze.update(tSec, landmarks, result.facialTransformationMatrixes?.[0], video.videoWidth, video.videoHeight));
+  if (measurementDone) return;
 
   frames += 1;
   if (nowMs - fpsT0 >= 1000) {
@@ -351,6 +369,28 @@ function loop(_now, meta) {
 
   updateLiveUi({ phys, eye: eyeForUi, stress, fatigue, affect, elapsed });
   if (phys.fresh) drawHrChart(els.hrChart, rppg.hrHistory);
+}
+
+const GAZE_LABELS = {
+  idle: ["等待摄像头", "开启后，自然看向平时的正前方约 2 秒。"],
+  calibrating: ["校准中", "保持自然坐姿，看向平时的正前方约 2 秒。"],
+  checking: ["观察中", "正在确认视线方向。"],
+  forward: ["看向前方", "视线在本次校准的正前方附近。"],
+  unavailable: ["暂无法判断", "请让双眼清晰入镜，并保持足够的正面光线。"],
+  away: ["视线偏离", "视线持续偏离本次校准的正前方。"],
+};
+
+function showGaze({ status, direction }) {
+  const [label, hint] = GAZE_LABELS[status];
+  const value = direction ? `${label} · 偏${direction}` : label;
+  if (els.gazeValue.textContent !== value) els.gazeValue.textContent = value;
+  if (els.gazeHint.textContent !== hint) els.gazeHint.textContent = hint;
+  if (els.gazeValue.dataset.status !== status) els.gazeValue.dataset.status = status;
+}
+
+function calibrateGaze() {
+  gaze.reset();
+  showGaze({ status: "calibrating" });
 }
 
 function qualityAdvice(frame, points, phys) {

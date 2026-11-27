@@ -161,11 +161,16 @@ export class RppgEngine {
    * Null until that stretch is at least 30 s and the peaks are clean.
    * The 12 s heart-rate window is never used: one missed beat there doubles RMSSD.
    */
-  variabilityNow() {
-    const seg = longestSegment(this.samples.filter((s) => s.stable), MAX_GAP_SEC);
+  variabilityNow(stable = this.samples.filter((s) => s.stable), tailAnalysis = null) {
+    const seg = longestSegment(stable, MAX_GAP_SEC);
     const duration = seg.length > 1 ? seg[seg.length - 1].t - seg[0].t : 0;
     if (duration < RMSSD_MIN_SEC || !adequateSampling(seg, duration)) return null;
-    const est = this.pulseEstimate(seg, { minHz: this.minHz, maxHz: this.maxHz, tracked: null });
+    // Both segments are contiguous slices of the same ordered stable samples.
+    const sameWindow = tailAnalysis && seg.length === tailAnalysis.samples.length &&
+      seg[0] === tailAnalysis.samples[0] && seg.at(-1) === tailAnalysis.samples.at(-1);
+    const est = sameWindow
+      ? tailAnalysis.pulse
+      : this.pulseEstimate(seg, { minHz: this.minHz, maxHz: this.maxHz, tracked: null });
     if (est.rawHr == null || est.sqi < RMSSD_MIN_SQI) return null;
     return assessVariability(est.bvp, FS, est.rawHr, duration);
   }
@@ -211,8 +216,10 @@ export class RppgEngine {
     const tail = contiguousTail(stable, MAX_GAP_SEC);
     const durationRR = tail.length > 1 ? tail.at(-1).t - tail[0].t : 0;
     let rr = null;
+    let tailAnalysis = null;
     if (durationRR >= RR_MIN_SEC && adequateSampling(tail, durationRR)) {
       const pulse = this.pulseEstimate(tail, { minHz: this.minHz, maxHz: this.maxHz, tracked: null });
+      tailAnalysis = { samples: tail, pulse };
       if (pulse.rawHr != null && pulse.sqi >= 0.35) rr = breathingRate(pulse.bvp, FS, pulse.rawHr, durationRR);
     }
 
@@ -221,7 +228,7 @@ export class RppgEngine {
       rawHr: est.rawHr,
       sqi: est.sqi,
       rr,
-      hrvLevel: this.variabilityNow()?.level ?? null,
+      hrvLevel: this.variabilityNow(stable, tailAnalysis)?.level ?? null,
       warming: false,
       accepted,
       motion: moving,

@@ -71,3 +71,14 @@ def test_scheduler_duty_cycle():
     for t in range(1, 10):
         st = sch.update(float(t), False)
     assert st.mode == "sleep"
+
+
+def test_scheduler_retains_face_observation_between_detections():
+    sched = HealthScheduler(HealthConfig(sleep_after_no_face_s=5.0))
+    assert sched.update(0.0).mode == "low"
+    sched.update(1.0, face_present=False)
+    assert sched.update(5.0).mode == "low"
+    assert sched.update(6.0).mode == "sleep"
+    assert sched.update(6.5).mode == "sleep"
+    assert sched.update(7.0, face_present=True).mode == "low"
+    assert sched.update(8.0).mode == "low"

@@ -30,7 +30,7 @@ def run_setup_gate(
 
     import cv2
 
-    from apps.ui.text import draw_text
+    from apps.ui.text import text_overlay
 
     cfg = config or SetupConfig()
     cap = cv2.VideoCapture(camera)
@@ -102,16 +102,16 @@ def run_setup_gate(
                 prev_t = now
 
                 vis = frame
-                draw_text(vis, "检查画面", (24, 24), font_size=36, color=(240, 240, 240))
-                draw_text(vis, status.message, (24, 78), font_size=32, color=(240, 240, 240))
-                draw_text(
-                    vis,
-                    f"{min(status.elapsed_s, cfg.window_s):.1f} / {cfg.window_s:.0f} 秒",
-                    (24, 124),
-                    font_size=24,
-                    color=(220, 220, 220),
-                )
-                draw_text(vis, "s 跳过 · q 退出", (24, 164), font_size=22, color=(200, 200, 200))
+                with text_overlay(vis) as put:
+                    put("检查画面", (24, 24), font_size=36, color=(240, 240, 240))
+                    put(status.message, (24, 78), font_size=32, color=(240, 240, 240))
+                    put(
+                        f"{min(status.elapsed_s, cfg.window_s):.1f} / {cfg.window_s:.0f} 秒",
+                        (24, 124),
+                        font_size=24,
+                        color=(220, 220, 220),
+                    )
+                    put("s 跳过 · q 退出", (24, 164), font_size=22, color=(200, 200, 200))
                 cv2.imshow(win, vis)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):

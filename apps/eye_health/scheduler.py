@@ -33,22 +33,22 @@ class HealthScheduler:
         self._no_face_since = None
         self._last_emit_t = None
 
-    def update(self, t: float, face_present: bool) -> SchedulerState:
+    def update(self, t: float, face_present: bool | None = None) -> SchedulerState:
+        """Advance time and update face presence when a detection is available."""
         cfg = self.cfg
         if self._t0 is None:
             self._t0 = t
             self._cycle_t0 = t
 
-        if not face_present:
-            if self._no_face_since is None:
-                self._no_face_since = t
-            elif t - self._no_face_since >= cfg.sleep_after_no_face_s:
-                self.mode = "sleep"
-        else:
+        if face_present:
             self._no_face_since = None
             if self.mode == "sleep":
                 self.mode = "low"
                 self._cycle_t0 = t
+        elif face_present is not None and self._no_face_since is None:
+            self._no_face_since = t
+        if self._no_face_since is not None and t - self._no_face_since >= cfg.sleep_after_no_face_s:
+            self.mode = "sleep"
 
         if self.mode != "sleep":
             # cycle: mostly low fps, burst sample every sample_every_s

@@ -4,7 +4,18 @@ from __future__ import annotations
 
 from fusion.baseline import PersonalBaseline
 from fusion.config import BaselineConfig, LoadConfig
+from fusion.config import FusionConfig, LoadConfig
 from fusion.states.load import LoadModel, _quadrant
+
+
+def test_fusion_config_round_trips_load_settings(tmp_path):
+    assert isinstance(FusionConfig().load, LoadConfig)
+    config = FusionConfig(load=LoadConfig(block_s=42.0))
+    path = config.save(tmp_path / "fusion.json")
+
+    restored = FusionConfig.load(path)
+    assert restored.load.block_s == 42.0
+    assert restored.save(tmp_path / "roundtrip.json").read_bytes() == path.read_bytes()
 from fusion.types import FeatureValue, WindowFeatures
 
 

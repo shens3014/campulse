@@ -44,28 +44,28 @@ def idt_fixations(
     n = len(open_samples)
     while i < n:
         j = i
-        xs = [open_samples[i].x]
-        ys = [open_samples[i].y]
+        xmin = xmax = open_samples[i].x
+        ymin = ymax = open_samples[i].y
         while j + 1 < n:
             cand = open_samples[j + 1]
-            xs2 = xs + [cand.x]
-            ys2 = ys + [cand.y]
-            disp = (max(xs2) - min(xs2)) + (max(ys2) - min(ys2))
-            if disp > dispersion_px:
+            xlo, xhi = min(xmin, cand.x), max(xmax, cand.x)
+            ylo, yhi = min(ymin, cand.y), max(ymax, cand.y)
+            if (xhi - xlo) + (yhi - ylo) > dispersion_px:
                 break
-            xs, ys = xs2, ys2
+            xmin, xmax, ymin, ymax = xlo, xhi, ylo, yhi
             j += 1
         t0 = open_samples[i].t
         t1 = open_samples[j].t
         dur = t1 - t0
-        if dur >= min_duration_s and len(xs) >= 2:
+        if dur >= min_duration_s and j > i:
+            segment = open_samples[i : j + 1]
             fixations.append(
                 Fixation(
                     t_start=t0,
                     t_end=t1,
-                    x=sum(xs) / len(xs),
-                    y=sum(ys) / len(ys),
-                    n_samples=len(xs),
+                    x=sum(s.x for s in segment) / len(segment),
+                    y=sum(s.y for s in segment) / len(segment),
+                    n_samples=len(segment),
                 )
             )
             i = j + 1

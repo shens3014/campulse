@@ -493,7 +493,7 @@ class FusionConfig:
         return cls(**kwargs)
 
     @classmethod
-    def load(cls, path: Path | str) -> "FusionConfig":
+    def _load_file(cls, path: Path | str) -> "FusionConfig":
         return cls.from_dict(json.loads(Path(path).read_text()))
 
     def save(self, path: Path | str) -> Path:
@@ -501,3 +501,8 @@ class FusionConfig:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(self.to_dict(), indent=2))
         return path
+
+
+# Attach the class loader after dataclass initialization captures the load field.
+# Instances store their own LoadConfig under the same name.
+FusionConfig.load = FusionConfig.__dict__["_load_file"]

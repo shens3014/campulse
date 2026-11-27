@@ -48,7 +48,7 @@ def main() -> int:
 
     import cv2
 
-    from apps.ui.text import draw_text
+    from apps.ui.text import text_overlay
     from eye.config import EyeConfig
     from eye.paths import landmarker_model_path
     from eye.tracker import EyeTracker
@@ -151,8 +151,6 @@ def main() -> int:
                 phase, progress = pace_phase(time.monotonic() - t_start, args.inhale_s, args.exhale_s)
                 canvas = np.full((720, 960, 3), (32, 36, 42), dtype=np.uint8)
                 title = "吸气" if phase == "inhale" else "呼气"
-                draw_text(canvas, title, (80, 80), font_size=72, color=(230, 230, 230))
-                draw_text(canvas, "感到头晕就停止。这不是治疗。", (80, 180), font_size=28, color=(180, 180, 180))
                 bar_w = int(640 * progress)
                 color = (90, 170, 120) if phase == "inhale" else (80, 140, 180)
                 cv2.rectangle(canvas, (80, 280), (80 + bar_w, 340), color, -1)
@@ -163,15 +161,17 @@ def main() -> int:
                     score = "吻合：不算（" + ("、".join(last_reasons) or "等待") + "）"
                 else:
                     score = f"吻合：{last_lock:.2f}"
-                draw_text(canvas, score, (80, 400), font_size=36, color=(230, 230, 230))
-                draw_text(
-                    canvas,
-                    "呼吸率尚未与节拍器或胸带对照",
-                    (80, 460),
-                    font_size=24,
-                    color=(160, 160, 160),
-                )
-                draw_text(canvas, "q 退出", (80, 640), font_size=24, color=(160, 160, 160))
+                with text_overlay(canvas) as put:
+                    put(title, (80, 80), font_size=72, color=(230, 230, 230))
+                    put("感到头晕就停止。这不是治疗。", (80, 180), font_size=28, color=(180, 180, 180))
+                    put(score, (80, 400), font_size=36, color=(230, 230, 230))
+                    put(
+                        "呼吸率尚未与节拍器或胸带对照",
+                        (80, 460),
+                        font_size=24,
+                        color=(160, 160, 160),
+                    )
+                    put("q 退出", (80, 640), font_size=24, color=(160, 160, 160))
                 cv2.imshow("breathing coach", canvas)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break

@@ -218,6 +218,29 @@ const slower=breathingAt(15,36);
 check("15 fps supports interval-derived respiration",slower.rr != null && Math.abs(slower.rr-15)<2, slower);
 check("sparse sampling withholds variability and respiration",breathingAt(5,36).hrvLevel === null && breathingAt(5,36).rr === null);
 
+function countPulseWindows(gap) {
+  const engine = new RppgEngine();
+  for (let i = 0; i <= 56 * FS; i++) {
+    const t = i / FS;
+    if (gap && t >= 33 && t < 34) continue;
+    engine.appendSample(t, skin(t, 72, 0.25));
+  }
+  const analyze = engine.pulseEstimate.bind(engine);
+  const windows = [];
+  engine.pulseEstimate = (samples, options) => {
+    windows.push(samples[0].t);
+    return analyze(samples, options);
+  };
+  engine.estimate(56);
+  return windows;
+}
+
+const shared = countPulseWindows(false);
+check("RR and variability share analysis for an identical stable window", shared.length === 2, shared);
+const separate = countPulseWindows(true);
+check("RR and variability analyze different stable windows after a gap",
+  separate.length === 3 && separate[1] === 34 && separate[2] === 0, separate);
+
 if (failed) {
   console.error(`${failed} failed`);
   process.exit(1);
